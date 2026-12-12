@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overdrive City Race</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%236cffa0%22/%3E%3C/svg%3E">
+<style>
+  :root { --fg:#e9e4dc; --dim:#8d8b82; --acc:#6cffa0; --bg:#000; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui,sans-serif; overflow:hidden; }
+  canvas#gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  canvas#hud { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
+  #start { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(#1a1714,#000); z-index:5; }
+  #start .box { text-align:center; max-width:520px; padding:16px; }
+  #start h1 { font-weight:300; letter-spacing:.5em; font-size:clamp(22px,5vw,44px); margin:0 0 8px; }
+  #start p { color:var(--dim); margin:0 0 18px; }
+  button { background:#111a; color:var(--fg); border:1px solid #fff3; padding:8px 14px; border-radius:4px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--acc); }
+  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; align-items:center; padding:10px 16px; background:linear-gradient(transparent,#000c); opacity:0; transition:opacity .3s; z-index:4; flex-wrap:wrap; }
+  body.active #bar, #bar:has(:focus-visible), #bar:hover { opacity:1; }
+  #seek { flex:1; min-width:120px; accent-color:var(--acc); }
+  #tc { font-variant-numeric:tabular-nums; color:var(--dim); min-width:90px; }
+  #prog { color:var(--dim); margin-top:10px; min-height:1.4em; }
+  #pbar { height:3px; background:#ffffff1a; margin-top:8px; border-radius:2px; overflow:hidden; }
+  #pbar i { display:block; height:100%; width:0; background:var(--acc); transition:width .25s; }
+  select { background:#111; color:var(--fg); border:1px solid #fff3; padding:6px; border-radius:4px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./js/vendor/build/three.module.min.js",
+  "three/addons/": "./js/vendor/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<div id="start"><div class="box">
+  <h1>OVERDRIVE</h1>
+  <p>A fully procedural real-time race film. Every mesh, texture, sound and camera move is generated in code.</p>
+  <select id="q" aria-label="Quality"><option value="ultra">Ultra</option><option value="high" selected>High</option><option value="medium">Medium</option></select>
+  <button id="go" disabled>Loading…</button>
+  <div id="prog">loading…</div>
+  <div id="pbar" role="progressbar" aria-label="Loading"><i></i></div>
+</div></div>
+<div id="bar">
+  <button id="pp" aria-label="Play or pause">Pause</button>
+  <input id="seek" type="range" min="0" max="245.9" step="0.05" value="0" aria-label="Timeline">
+  <span id="tc">0:00.0</span>
+  <button id="free" aria-label="Toggle free camera">Free cam</button>
+  <button id="mute" aria-label="Mute">Mute</button>
+  <button id="fs" aria-label="Fullscreen">Full</button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {cityReflections} from './js/reflections.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildTrack } from './js/track.js';
+import { buildPost } from './js/post.js';
+import { Director, DURATION } from './js/director.js';
+import { SHOT_GRADE } from './js/grade_table.js';
+
+const $ = id => document.getElementById(id);
+const T0 = performance.now(); let step = 0; const STEPS = 6;
+const prog = m => { step++; console.info('[load]', m, ((performance.now() - T0) / 1000).toFixed(2)); $('prog').textContent = `${m} ${((performance.now() - T0) / 1000).toFixed(1)} s`; $('pbar').firstElementChild.style.width = `${Math.min(100, step / STEPS * 100)}%`; };
+const QUALITY = {
+  ultra:  { pixelRatio: Math.min(devicePixelRatio, 2), msaa: 4, shadow: 4096, motionBlur: true, ao: true },
+  high:   { pixelRatio: Math.min(devicePixelRatio, 1.5), msaa: 4, shadow: 2048, motionBlur: true, ao: false },
+  medium: { pixelRatio: 0.8, msaa: 0, shadow: 1024, motionBlur: false },
+};
+const params = new URLSearchParams(location.search);
+let quality = QUALITY[params.get('q') || 'high'];
+
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(quality.pixelRatio);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8d8b82);
+scene.fog = new THREE.FogExp2(0x8d8b82, 0.0012);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 12000);
+camera.position.set(0, 30, 200);
+
+const track = buildTrack();
+// modules load independently; a broken one degrades the film instead of killing it
+async function load(path, fn) { try { const m = await import(path); return fn(m); } catch (e) { console.warn('module failed', path, e); return null; } }
+prog('building world…');
+const world = await load('./js/world.js', m => m.buildWorld(scene, renderer));
+if (!world) { scene.add(new THREE.HemisphereLight(0xdde4ee, 0x3a3128, 1.2)); const d = new THREE.DirectionalLight(0xffe2c0, 2); d.position.set(300, 200, 100); scene.add(d); }
+prog('building vehicles…');
+const veh = await load('./js/vehicles.js', m => m.buildVehicles(scene, track));
+const updateProbe = cityReflections(renderer,world,findCar('hero'),quality===QUALITY.medium ? 0 : quality===QUALITY.ultra ? 128 : 64);
+prog('building creature…');
+const crt = await load('./js/creature.js', m => m.buildCreature(scene, track, { quality: quality.msaa ? 1 : 0.6 }));
+let audio = null, timeline = null;
+try { timeline = await (await fetch('./audio_analysis/audio_timeline.json')).json(); } catch (e) {}
+const fx = await load('./js/fx.js', m => m.buildFX(scene, track, quality.msaa ? 1 : 0.6, timeline?.impacts || []));
+const audioMod = await load('./js/audio.js', m => m);
+prog('building people + set pieces…');
+const people = await load('./js/people.js', m => m.buildPeople(scene, track, veh));
+const props = await load('./js/props.js', m => m.buildProps(scene, track, quality.msaa ? 1 : 0.6));
+
+try { world?.collapse?.(4280, 216); } catch (e) { console.warn('collapse', e); }
+if (world?.sun) { world.sun.shadow.mapSize.set(quality.shadow, quality.shadow); }
+
+// resolve a director target name to {pos, fwd, s, height}
+const _v = new THREE.Vector3();
+function carState(c) {
+  if (!c?.mesh) return null;
+  const pos = c.mesh.getWorldPosition(new THREE.Vector3());
+  const s = c.s ?? 0; let fwd = track.frameAt(s).tangent.clone();
+  if (!(c.crash && c.phys)) { const m = new THREE.Vector3(0, 0, -1).applyQuaternion(c.mesh.quaternion); if (m.lengthSq() > 0.5) fwd = m.normalize(); }
+  return { pos, fwd, s, height: c.kind === 'truck' ? 3.2 : 1.5 };
+}
+function findCar(kind) {
+  if (!veh) return null;
+  return veh.getCar?.(kind) || veh.cars?.find(c => c.kind === kind || c.id === kind) || null;
+}
+function resolve(name, t) {
+  if (['catch', 'heroFoot', 'rider', 'brute', 'heroDriver', 'heroFace', 'riderFace', 'bruteFace'].includes(name)) { const r = people?.target(name, t); if (r) return r; if (name === 'rider') return resolve('bike', t); return resolve('hero', t); }
+  if (name === 'grid') return { pos: track.place(200, 0, 0), fwd: track.frameAt(200).tangent, s: 200 };
+  if (name === 'creatureHead') { // beast head bone, facing the hero (roar close-ups)
+    const hb = crt?.beast?.getObjectByName?.('head');
+    if (hb) { const pos = hb.getWorldPosition(new THREE.Vector3()); const tgt = resolve(t > 217 ? 'heroFoot' : 'hero', t).pos;
+      const fwd = tgt.clone().sub(pos).setY(0).normalize(); return { pos, fwd, s: veh?.heroS?.(t) ?? 0, height: 4 }; }
+    return resolve('creature', t);
+  }
+  if (name === 'creature' || name === 'dino') {
+    const g = name === 'creature' ? crt?.beast : crt?.dino;
+    if (g && g.visible !== false && (name !== 'dino' || (t > 100 && t < 134))) {
+      const pos = g.getWorldPosition(new THREE.Vector3());
+      const hs = veh?.heroS ? veh.heroS(t) : 0;
+      return { pos, fwd: track.frameAt(hs).tangent.clone(), s: hs, height: name === 'creature' ? 22 : 10 };
+    }
+    return resolve('hero', t);
+  }
+  const c = findCar(name) || findCar('hero');
+  if (c) return carState(c);
+  const s = Math.max(0, (t - 15) * 20 + 280); return { pos: track.place(s, 0, 0.6), fwd: track.frameAt(s).tangent, s };
+}
+
+const director = new Director(camera, track, resolve, props);
+// 1.5/1.6 camera guards: inside-vehicle push-out, car occlusion of the subject, floor clamp. Interior keys (heroFace) are exempt for the hero car.
+{
+  const _l = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _inv = new THREE.Matrix4();
+  director.guard = (e, key, t) => {
+    const cars = veh?.cars || [], interior = /Face$/.test(key.subj || '');
+    const subjCar = findCar(key.subj) || (interior ? findCar(key.subj === 'bruteFace' ? 'truck' : key.subj === 'riderFace' ? 'bike' : 'hero') : null);
+    for (const c of cars) {
+      if (!c.mesh?.visible || !c.dims) continue;
+      if (c.mesh.position.distanceToSquared(e.pos) > 400) continue;
+      if (interior && c === subjCar) continue;
+      c.mesh.updateWorldMatrix(true,false);
+      _inv.copy(c.mesh.matrixWorld).invert(); _l.copy(e.pos).applyMatrix4(_inv);
+      const hw = c.dims.W / 2 + 0.25, hl = c.dims.L / 2 + 0.25, hh = c.dims.H + 0.2;
+      if (Math.abs(_l.x) < hw && Math.abs(_l.z) < hl && _l.y > -0.2 && _l.y < hh) {   // inside: push out the nearest side (or over the roof)
+        const dx = hw - Math.abs(_l.x), dy = hh - _l.y; if (dy < dx) _l.y = hh; else _l.x = Math.sign(_l.x || 1) * hw;
+        e.pos.copy(_l.applyMatrix4(c.mesh.matrixWorld));
+      }
+    }
+    // occlusion: if a non-subject car box straddles the camera->look segment, lift the camera over it
+    if (!interior) for (const c of cars) {
+      if (c === subjCar || !c.mesh?.visible || !c.dims) continue;
+      const d = c.mesh.position.distanceTo(e.pos); if (d > 25 || d > e.pos.distanceTo(e.look)) continue;
+      c.mesh.updateWorldMatrix(true,false);
+      _inv.copy(c.mesh.matrixWorld).invert(); _a.copy(e.pos).applyMatrix4(_inv); _b.copy(e.look).applyMatrix4(_inv);
+      // sample the segment in car space
+      for (let k = 1; k < 8; k++) { const u = k / 8, x = _a.x + (_b.x - _a.x) * u, y = _a.y + (_b.y - _a.y) * u, z = _a.z + (_b.z - _a.z) * u;
+        if (Math.abs(x) < c.dims.W / 2 && Math.abs(z) < c.dims.L / 2 && y > 0 && y < c.dims.H) { e.pos.y += (c.dims.H - y) * (1 - u) + 0.4; break; } }
+    }
+    const sS = resolve(key.subj || 'hero', t)?.s ?? 0, floorY = track.place(sS, 0, 0).y + 0.25;
+    if (e.pos.y < floorY && !interior) e.pos.y = floorY;
+  };
+}
+const post = buildPost(renderer, scene, camera, innerWidth, innerHeight, quality);
+post.resize(innerWidth, innerHeight, quality.pixelRatio);
+const controls = new OrbitControls(camera, canvas); controls.enabled = false;
+
+// ---------- HUD overlay (countdown, speed, title) ----------
+const hud = $('hud'), hx = hud.getContext('2d');
+function drawHud(t, hudOn, speed) {
+  const k = devicePixelRatio, w = Math.round(innerWidth*k), h = Math.round(innerHeight*k);
+  if (hud.width !== w || hud.height !== h) { hud.width=w; hud.height=h; }
+  hx.clearRect(0, 0, w, h);
+  const bar = Math.max(0, (1 - (w / h) / 2.39) * 0.5) * h;
+  if (hudOn) { // reticle + speed readout through the green lens
+    const r = Math.min(w/2.39, h) * 0.44; hx.lineWidth = 3 * k; hx.strokeStyle = '#ff7a2acc'; hx.beginPath(); hx.arc(w / 2, h / 2, r * 1.08, 0, 6.283); hx.stroke();
+    hx.strokeStyle = '#6cffa0aa'; hx.lineWidth = 2 * k; hx.beginPath(); hx.arc(w / 2, h / 2, r, 0, 6.283); hx.stroke();
+    for (let i = 0; i < 48; i++) { const a = i / 48 * 6.283, l = i % 4 ? 8 : 20; hx.beginPath();
+      hx.moveTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); hx.lineTo(w / 2 + Math.cos(a) * (r - l * k), h / 2 + Math.sin(a) * (r - l * k)); hx.stroke(); }
+    hx.fillStyle = '#6cffa0'; hx.font = `500 ${18 * k}px ui-monospace,monospace`; hx.textAlign = 'left';
+    hx.fillText(`${Math.round(speed * 3.6).toString().padStart(3, '0')} KM/H`, w / 2 + r + 16 * k, h / 2);
+    hx.fillText(`T ${t.toFixed(1)}`, w / 2 + r + 16 * k, h / 2 + 24 * k); }
+}
+
+// ---------- clock ----------
+let t = 0, playing = false, last = performance.now(), free = false;
+const prevDist = new Map(); const ROARS = [142.4, 162.8, 228.6], CREAKS = [213.8, 215.6]; let lastAudioT = 0;   // reference roar beats, trestle groans before the 216 collapse   // reference roar beats
+function impactPulse(t) { let p = 0; for (const it of allImpactsShake) { const d = t - it; if (d >= 0 && d < 0.8) p = Math.max(p, Math.exp(-d * 5)); } return p; }
+function energyAt(t) { return Math.min(1.6, energyBase(t) + impactPulse(t) * 0.9); }
+function energyBase(t) {
+  if (!timeline?.envelope) return t < 15 ? 0.15 : 0.5;
+  const i = Math.min(timeline.envelope.length - 1, Math.floor(t * 4)); const mx = timeline._max ||= Math.max(...timeline.envelope);
+  return timeline.envelope[i] / mx;
+}
+const evTimes = (veh?.raceTimeline || []).filter(e => /impact|crash|explo|smash/i.test(e.type)).map(e => e.t);
+const allImpacts = [...new Set([...(timeline?.impacts || []), ...evTimes])].sort((a, b) => a - b);
+let lastSec = 'start';
+const allImpactsShake = [...new Set([...(timeline?.impacts || []).map(x => typeof x === 'number' ? x : x.t), ...(fx?.blasts || []).map(b => b.t)])];
+function frame(now) {
+  // capture mode: window.__cap = { dt, steps } advances exactly `steps` frames of dt (deterministic offline render)
+  const cap = window.__cap; if (cap && cap.steps <= 0) { last = now; requestAnimationFrame(frame); return; }
+  const dt = cap ? cap.dt : Math.min(0.1, (now - last) / 1000); last = now;
+  if (cap) { cap.steps--; playing = true; }
+  if (playing) { t += dt; if (t >= DURATION) { t = DURATION; playing = false; audio?.ctx?.suspend(); $('pp').textContent = 'Play'; } }
+  const e = energyAt(t);
+  veh?.update(t, playing ? dt : 0);
+  crt?.update(t, playing ? dt : 0);
+  people?.update(t);
+  props?.update(t);
+  let st = { heroSpeed: 0 }; const hero = findCar('hero'); const speed = hero?.speed ?? 0;
+  let r = { cut: false };
+  if (!free) r = director.update(t, e); else controls.update();
+  world?.update(t, camera.position);
+  updateProbe?.(t,camera);
+  fx?.update(t, camera);
+  if (r.cut) post.cut();
+  post.setFocus?.(free ? 30 : director.focus);
+  // sun in screen space for god rays; strength by how directly we look into the sun (truss/skyline shots)
+  if (world?.sun) { const sd = world.sun.position.clone().sub(world.sun.target.position).normalize(); const fwd = camera.getWorldDirection(new THREE.Vector3());
+    const facing = fwd.dot(sd), sp = camera.position.clone().addScaledVector(sd, 2000).project(camera);
+    post.setRays?.(THREE.MathUtils.smoothstep(facing, 0.35, 0.85) * 0.45, new THREE.Vector2(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5)); }
+  post.grade.uniforms.barrel.value = THREE.MathUtils.smoothstep(camera.fov, 50, 75) * 0.08;
+  const sec = track.section(veh?.heroS ? veh.heroS(t) : 0).name;
+  post.setCurve(free ? null : r.shot?.id,t);
+  post.setGrade(sec, r.cut ? 1 : 0.02); lastSec = sec;
+  post.setWet?.({ start: 0.25, bridge: 0.35, avenue: 0.55, neon: 0.85, elevated: 0.2, finish: 0.15 }[sec] ?? 0.3);   /* reference: wet avenue/neon asphalt, dry planks */
+  { const EXPO = { start: 0.95, bridge: 0.66, avenue: 1.45, neon: 0.62, elevated: 1.65, finish: 1.6 };   // fitted to reference median luminance per section (qa/v4)
+    const SG = (!free && SHOT_GRADE[r.shot?.id]) || { exp: 1, gain: [1, 1, 1] };
+    const k = r.cut ? 1 : 0.02; renderer.toneMappingExposure += ((EXPO[sec] || 1) * SG.exp - renderer.toneMappingExposure) * k;
+    post.grade.uniforms.shotGain.value.set(...SG.gain); }
+  // impact flash
+  let flash = 0; for (const it of allImpacts) { const d = t - it; if (d >= 0 && d < 0.35) flash = Math.max(flash, (1 - d / 0.35) * 0.12); }
+  post.grade.uniforms.flash.value = flash;
+  post.grade.uniforms.hud.value = free ? 0 : director.hud;
+  post.grade.uniforms.fade.value = t < 1 ? 1 - t : (t > DURATION - .18 ? (t - (DURATION - .18)) / .18 : 0);
+  post.bloom.strength = 0.28 + (sec === 'neon' ? 0.3 : 0) + flash * 0.6;
+  if (audio && playing) {
+    // nearest 6 cars to the camera, with closing speed from last frame's distance (drives the engine Doppler)
+    const near = (veh?.cars || []).map(c => ({ c, d: (c.mesh?.getWorldPosition(_v) || _v).distanceTo(camera.position) })).sort((a, b) => a.d - b.d).slice(0, 6);
+    const cars = near.map(({ c, d }) => { const p = c.mesh.getWorldPosition(new THREE.Vector3()); const rel = p.applyMatrix4(camera.matrixWorldInverse);
+      const prev = prevDist.get(c.id); prevDist.set(c.id, d); const closing = prev !== undefined && dt > 0 && !r.cut ? THREE.MathUtils.clamp((prev - d) / dt, -80, 80) : 0;
+      return { speed: c.speed || 0, dist: d, pan: THREE.MathUtils.clamp(rel.x / 30, -1, 1), closing }; });
+    for (const rt of ROARS) if (rt > lastAudioT && rt <= t) audio.roar?.(1, 0);
+    for (const ct of CREAKS) if (ct > lastAudioT && ct <= t) audio.creak?.(2.4, 0.8);
+    // beast footfalls while running/walking: one per stride, strength by distance to the camera
+    const bs = crt?.state?.beast; if (bs && (bs.mode === 'run' || bs.mode === 'walk' || bs.mode === 'land') && crt.beast?.visible) {
+      const stride = bs.mode === 'run' ? 0.55 : 0.9, k0 = Math.floor(lastAudioT / stride), k1 = Math.floor(t / stride);
+      if (k1 > k0) { const bp = crt.beast.getWorldPosition(new THREE.Vector3()), d = bp.distanceTo(camera.position), rel = bp.applyMatrix4(camera.matrixWorldInverse);
+        audio.thump?.(Math.min(1, 40 / Math.max(10, d)), THREE.MathUtils.clamp(rel.x / 40, -1, 1)); } }
+    lastAudioT = t;
+    audio.update(t, { speed, throttle: 1, cars, crowd: sec === 'start' ? 0.3 : 0.15 });
+  }
+  // meshes of cars within 70 m feed the per-object velocity buffer
+  const velMeshes = []; if (!free) for (const c of veh?.cars || []) { if (!c.mesh?.visible || c.mesh.position.distanceToSquared(camera.position) > 4900) continue; (c._meshes ||= (() => { const a = []; c.mesh.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh) a.push(o); }); return a; })()).forEach(m => velMeshes.push(m)); }
+  post.render(t, velMeshes, r.cut);
+  drawHud(t, !free && director.hud > 0.5, speed);
+  $('seek').value = t; $('tc').textContent = `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  requestAnimationFrame(frame);
+}
+function seek(v) { director.idx = -1; t = THREE.MathUtils.clamp(+v || 0, 0, DURATION); audio?.seek?.(t); post.cut(); lastAudioT = t; prevDist.clear(); }
+
+// warm up shaders so the first seconds don't hitch
+prog('compiling shaders…');
+try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
+prog('ready');
+$('go').disabled = false;
+$('go').textContent = 'Play';
+window.__resolve = resolve;
+window.__film = { seek, duration: DURATION, get t() { return t; }, set playing(v) { playing = v; }, renderer, scene, camera, director };
+if (params.has('t')) seek(params.get('t'));
+requestAnimationFrame(frame);
+
+$('go').onclick = async () => {
+  const qn = $('q').value; if (QUALITY[qn] !== quality) { location.search = `?q=${qn}`; return; }
+  $('start').style.display = 'none'; playing = true; last = performance.now();
+  try { if (audioMod?.RaceAudio) { audio = new audioMod.RaceAudio(timeline, { cars: 6, master: 0.5 }); audio.seek?.(t); await audio.start(); if (audio.ctx && audio.master) { const an = audio.ctx.createAnalyser(); an.fftSize = 2048; audio.master.connect(an); const buf = new Float32Array(2048); window.__audioRms = () => { an.getFloatTimeDomainData(buf); let q = 0; for (const v of buf) q += v * v; return { state: audio.ctx.state, rms: Math.sqrt(q / buf.length) }; }; } } } catch (e) { console.warn('audio', e); }
+};
+$('q').value = params.get('q') || 'high';
+$('pp').onclick = () => { if (t >= DURATION) seek(0); playing = !playing; if (playing) audio?.ctx?.resume(); else audio?.ctx?.suspend(); $('pp').textContent = playing ? 'Pause' : 'Play'; };
+$('seek').oninput = e => seek(e.target.value);
+$('free').onclick = () => { free = !free; controls.enabled = free; $('free').textContent = free ? 'Film cam' : 'Free cam';
+  director.idx = -1; post.cut(); if (free) controls.target.copy(resolve('hero', t).pos); };
+$('mute').onclick = () => { if (!audio) return; audio._m = !audio._m; audio.setMuted?.(audio._m); $('mute').textContent = audio._m ? 'Unmute' : 'Mute'; };
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+let hideTimer;
+function revealControls() {
+  document.body.classList.add('active');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(()=>document.body.classList.remove('active'),2400);
+}
+addEventListener('pointermove',revealControls);
+addEventListener('pointerdown',revealControls);
+addEventListener('keydown', e => { if ($('start').style.display !== 'none') return; if (e.code === 'Space') { $('pp').click(); e.preventDefault(); } if (e.code === 'ArrowRight') seek(Math.min(DURATION, t + 5)); if (e.code === 'ArrowLeft') seek(Math.max(0, t - 5)); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.zoom = Math.max(camera.aspect / 2.39, 1) * (16/9) / camera.aspect; camera.updateProjectionMatrix(); post.resize(innerWidth, innerHeight, quality.pixelRatio); });
+</script>
+</body>
+</html>

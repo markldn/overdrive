@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overdrive • Garage</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111419;color:#f8f6f1;font:14px system-ui;overflow:hidden}
+canvas{display:block;touch-action:none}header,footer{position:fixed;left:4vw;right:4vw;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{top:5vh}footer{bottom:5vh}small{color:#efa86d;letter-spacing:.27em;font-weight:650}h1{font-size:clamp(20px,3vw,40px);margin:5px 0;font-weight:500;letter-spacing:-.04em}
+button,select{background:#12161ce8;color:inherit;font:inherit;border:1px solid #ffffff50;border-radius:6px;padding:.65em 1em;cursor:pointer}
+button:hover,select:hover,button[aria-pressed=true]{background:#faf1df;color:#15151a}nav{display:flex;gap:6px;flex-wrap:wrap}
+span{color:#d2d3d5;text-shadow:0 1px 3px black}
+@media(max-width:700px){body{font-size:12px}header{top:3vh}footer{bottom:3vh}button,select{padding:.68em}}
+</style></head>
+<body>
+<header><div><small>OVERDRIVE &nbsp; / &nbsp; GARAGE</small><h1></h1></div><select aria-label="Vehicle"></select></header>
+<footer><span>Drag to orbit · Scroll or pinch to zoom</span>
+<nav><button id="front">Front</button><button id="side">Side</button><button id="rear">Rear</button><button id="doors" aria-pressed="false">Gullwings</button></nav></footer>
+<script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js","three/addons/":"./vendor/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {buildVehicles} from './vehicles.js';
+import {buildTrack} from './track.js';
+const $=q=>document.querySelector(q);
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(33,1,.04,200);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const pm=new THREE.PMREMGenerator(renderer), room=new RoomEnvironment();
+scene.environment=pm.fromScene(room,.03).texture;room.dispose();pm.dispose();
+scene.background=new THREE.Color(0x171b22);
+scene.fog=new THREE.Fog(0x171b22,10,35);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(110,110),new THREE.MeshStandardMaterial({color:0x31343a,roughness:.72}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const key=new THREE.DirectionalLight(0xffebd1,2.1);
+key.position.set(-5,9,-4);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-5,right:5,bottom:-5,top:5,near:1,far:27});
+key.shadow.normalBias=.008;key.shadow.camera.updateProjectionMatrix();scene.add(key);
+const rim=new THREE.DirectionalLight(0xbbd8ff,2.3);rim.position.set(1,2,5);scene.add(rim);
+const ctl=new OrbitControls(cam,renderer.domElement);ctl.maxPolarAngle=Math.PI*.493;ctl.enablePan=false;
+const fleet=buildVehicles(scene,buildTrack()), select=$('select'),doors=$('#doors');
+const names={hero:'DeLorean DMC-12',bike:'Sport bike',truck:'Monster truck',racer:'Open-wheel racer',muscle:'Muscle coupe',van:'Armored van'};
+for(const car of fleet.cars){
+  car.mesh.visible=false;
+  if(names[car.id])select.add(new Option(names[car.id],car.id));
+}
+let car,open=false,angle=0,view='front';
+const views={front:[-.63,.215,-.79],side:[-1,.06,0],rear:[.62,.31,.79]};
+function frame(name){
+  view=name;
+  const {L,H}=car.dims;
+  const dist=Math.max(L*1.06,H*2.72,L*2.29/cam.aspect)*(car.id==="hero"&&open?1.12:1);
+  ctl.target.set(0,H*.51,0);
+  cam.position.set(...views[name]).normalize().multiplyScalar(dist).add(ctl.target);
+  ctl.minDistance=.54;ctl.maxDistance=dist*2.7;ctl.update();
+}
+function choose(){
+  if(car)car.mesh.visible=false;
+  car=fleet.getCar(select.value);car.mesh.visible=true;
+  if(car.v.rider)car.v.rider.visible=false;
+  $('h1').textContent=names[car.id];
+  doors.hidden=!car.v.doors;
+  frame(view);
+}
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(car)frame(view);}
+resize();choose();
+select.onchange=choose;
+for(const name in views)$('#'+name).onclick=()=>frame(name);
+doors.onclick=()=>{open=!open;frame(view);doors.setAttribute('aria-pressed',String(open));};
+addEventListener('resize',resize);
+let last=0;
+renderer.setAnimationLoop(ms=>{
+  const dt=Math.min(.05,(ms-last)/1000);last=ms;
+  angle=THREE.MathUtils.damp(angle,open?1.32:0,6,dt);
+  if(car.v.doors){
+    car.v.doors.l.rotation.z=-angle;car.v.doors.r.rotation.z=angle;
+    const dy=.275*angle-ctl.target.y+car.dims.H*.51;
+    cam.position.y+=dy;ctl.target.y+=dy;
+    for(const {m,k} of car.v.seqLamps)m.emissiveIntensity=.1+6*Math.exp(-((k-3-3*Math.sin(ms*.006))**2));
+  }
+  ctl.update();renderer.render(scene,cam);
+});
+</script></body></html>

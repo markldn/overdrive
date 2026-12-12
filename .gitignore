@@ -1,0 +1,24 @@
+# Publish the runtime, rebuild tool and documentation only.
+/*
+!/.gitignore
+!/README.md
+!/index.html
+!/overdrive.html
+!/garage.html
+!/js/
+/js/*
+!/js/*.js
+/js/*.v[0-9]*.js
+!/js/garage.html
+!/js/vendor/
+!/audio_analysis/
+/audio_analysis/*
+!/audio_analysis/audio_timeline.json
+!/tools/
+/tools/*
+!/tools/standalone.mjs
+!/docs/
+/docs/*
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/*.jpg
