@@ -6,7 +6,7 @@ A four-minute race rendered in real time with Three.js, WebGL 2 and Web Audio. F
 
 ## Watch the film
 
-[Download the project](https://github.com/markldn/overdrive/archive/refs/heads/main.zip), extract it and open **overdrive.html** in a WebGL 2 browser. Press **Play** to start the film and audio. The standalone pages run offline.
+[Play online](https://markldn.github.io/overdrive/) in a WebGL 2 browser, or [download the project](https://github.com/markldn/overdrive/archive/refs/heads/main.zip), extract it and open **overdrive.html**. Press **Play** to start the film and audio. The standalone pages run offline.
 
 Use the timeline to jump to a shot. Try **Free cam** to orbit the action, then **Film cam** to return to the edit. For slower GPUs, append `?q=medium` to the page URL.
 
@@ -18,7 +18,7 @@ Use the timeline to jump to a shot. Try **Free cam** to orbit the action, then *
 
 ## Explore the garage
 
-Open **garage.html** to inspect the vehicles. Select a model, drag to orbit and scroll to zoom. The DeLorean has working gullwing doors.
+Open the [garage online](https://markldn.github.io/overdrive/garage.html) or open **garage.html** locally to inspect the vehicles. Select a model, drag to orbit and scroll to zoom. The DeLorean has working gullwing doors.
 
 | Gullwings open | Rear details |
 | --- | --- |
