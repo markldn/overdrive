@@ -111,8 +111,106 @@ cloud (44); villain design repeated wrong (36, 43); wrecked neon car (38).
 
 ## Quarter 16-31 (bridge interior, avenue)
 
-Pending - appended when the reviewer reports.
+- **16 (59.1 s)** over-shoulder racer CU: wrong helmet (full-face sphere vs retro
+  open-face with clear bubble visor), missing wrecked cockpit car with driver behind,
+  white blade prop, warm rim light, DOF/blur; camera too far. Blocking.
+- **17 (60.1 s)** driver CU: missing roll-hoop pipe, talking mouth, soot grime, warm
+  backlight, headrest silhouette; flat strand hair vs tufts; frontal vs 3/4. Notable.
+- **18 (63.8 s)** bike wheel roll-by: missing green glowing wheel/fork strips, right
+  smoke plume, ground-hugging camera, blur; wet mirror road vs dry matte. Notable.
+- **19 (68.1 s)** HUD targeting view: stripped to a bare ring; missing AKIRA label +
+  bike icon, target-lock box/data readout, cyan wheel wireframe, reticle fringes,
+  dark vignette + speed streak. Ours far too bright. Notable.
+- **20 (71.4 s)** low front-side bike tracking: missing police car facing us, blue
+  anamorphic flare, green wheel glow + headlight glare, dynamic angle, blur, warm
+  girder sun patches. Notable.
+- **21 (74.9 s)** cyborg CU: missing lamp row behind head, perforated grille panel,
+  grimace; teal monocle rendered orange; cool palette vs our warm dim. Notable.
+- **22 (78.5 s)** cabin CU: missing three-dot light cluster on left glass, warm
+  interior light, alarm expression, headrest. Notable.
+- **23 (91.9 s)** night under overpass: overhead deck/pillars/ceiling lights, black
+  lead car and street traffic all absent; scene reads empty. Blocking.
+- **24 (103.3 s)** chase: missing "101" police cars, spark burst + smoke, blur, city
+  backdrop. Notable.
+- **25 (104.6 s)** impact CU: missing spark shower, dust, tight framing. Notable.
+- **26 (107.2 s)** cab POV: missing sunlit hands on wheel, dark cab mood, red digital
+  readout. Cosmetic.
+- **27 (107.2 s side drift)** battered silver muscle car: missing battle damage,
+  drift angle + wheel smoke, under-car sparks, graffiti backdrop, overcast light.
+  Notable.
+- **28 (114.3 s)** blurred pass-by: ours sharp, wrong colour/framing; no blur.
+  Cosmetic.
+- **29 (126.3 s)** sliding rider: missing dust cloud, overturned burnt wreck, slide
+  pose, debris field. Notable.
+- **30 (139.6 s)** night canyon at road level: ours aerial with spurious orange
+  bokeh spheres; missing explosion cloud, red neon sign board, hydrant, black sedan.
+  Notable.
+- **31 (148.7 s)** windshield interior: missing red ember particles, mech passenger
+  with glowing eyes, "220" readout, windshield reflection layer, hands on wheel.
+  Notable.
+
+Top-5 (16-31): helmet/subject redesign + wreck backdrop (16); empty night environment
+(23); stripped HUD (19); aerial-instead-of-street + spurious spheres (30); green wheel
+glow + smoke plume absent (18). Systemic: motion blur/speed streaks absent nearly
+everywhere (18, 20, 24, 25, 28), spark/debris FX under-used (24, 25, 27), and our road
+is consistently wet-mirror where the reference roads are mostly dry matte.
 
 ## Quarter 48-61 (collapse, finish)
 
-Pending - appended when the reviewer reports.
+- **48 (207.8 s)** interior CU: missing cyan hair tips, face markings, denim jacket,
+  arm tattoos, tan leather seat, roll-bar hoop, skyline/haze through dusty glass,
+  warm key. Notable.
+- **49 (210.4 s)** lone motorcycle on elevated rail deck swapped to a street
+  intersection with sedan+scooter+van; missing gantries, railing, headlight flare,
+  blur, skyline. Blocking.
+- **50 (212.5 s)** finish line: no crossing car, no FINISH LINE board/checkered flag,
+  no lumber/barrels/cones/masts, golden canopy reads sparse; cool palette. Blocking.
+- **51 (214.2 s)** over-shoulder forward view collapsed to frontal face CU; no track/
+  gantry/skyline ahead, no DOF. Notable.
+- **52 (216.1 s)** rear chase: wrong bike/taillight, no blur, dust plume, lumber,
+  golden foliage or warm grade. Notable.
+- **53 (218.3 s)** wreck corridor: missing standing figure, angled wrecked sedan,
+  signal mast, brick canyon, flying planks, grey mist grade. Notable.
+- **54 (219.7 s)** hero celebration is a T-pose bind pose; missing V arms, denim
+  vest/jeans, wrecked smoking car with open gullwing, autumn band, skyline. Blocking.
+- **55 (220.8 s)** rider face CU: missing windscreen + city reflection, strained
+  face, visor goggle, signal discs, brick bg, dusk warmth. Notable.
+- **56 (224.8 s)** rolling overhead reach: straight top-down instead of tilted/rolling;
+  no reaching hand, facade, blur or warm grade. Notable.
+- **57 (230.6 s)** gorilla: closed grin vs wide roar, no steam, no backlight sky, no
+  low angle, no brow/fur detail. Notable.
+- **58 (235.0 s)** aftermath collapsed to a far-wide deck with a speck; wrecked sedan,
+  fallen red bike, crouching rider, steam, brick all absent. Blocking.
+- **59 (239.6 s)** overhead two-shot: no lean-over interaction, cool palette, no pipe,
+  too wide. Notable.
+- **60 (243.5 s)** helmet lift: one-hand vs both gloved hands, red helmet vs clear
+  visor, no sun flare, no brick/signage bg. Notable.
+- **61 (245.5 s)** final OTS two-shot collapsed to a single low-angle face; rider head,
+  helmet prop, markings, vest gone. Blocking.
+
+Top-5 (48-61): chase environment/vehicle swap (49); aftermath speck (58); T-pose
+celebration (54); finish line without car or signage (50); final two-shot collapse
+(61). Cross-cutting: driver hair strawberry-blonde everywhere instead of platinum with
+cyan tips (48/51/54/59/61); warm gold grade reads pink-grey (50/52/58/60); chase shots
+lack motion blur and speed FX (49/52/56).
+
+## Consolidated ranked fix list
+
+1. Motion blur + speed streaks on all chase/action beats (verify the capture path with
+   a stepped `__cap` first - paused captures show zero velocity by design).
+2. Elevated-track act set pieces: viaduct aerial + plume (35), explosion cloud (44),
+   Kong-on-train (33), finish signage + crossing car (50), aftermath subjects (58),
+   final OTS two-shot (61), V-arm celebration pose (54).
+3. Traffic density and police units in wides (4, 7, 8, 9, 13, 23, 24).
+4. Landmark skyline silhouettes: Liberty, spires, flatiron (0, 7, 8, 9, 13, 14, 15).
+5. Grade/lens pass: warm dawn and night teal, anamorphic streaks, dry matte road,
+   remove spurious orange bokeh spheres (30), pink-grey -> gold (50/52/58/60).
+6. Character pass: cyborg/villain armour + gauntlet fist; driver platinum hair with
+   cyan tips, denim vest, tattoos; retro open-face bubble helmet; clear visor helmet.
+7. HUD richness: AKIRA label, target-lock box, wheel wireframe, reticle fringes,
+   dark vignette (19, 45, 31).
+8. Prop layer: gantries + hanging signals, lumber/cones/masts, hydrant, US flag,
+   SILVERCUP/DELTA CITY signs, autumn tree bands.
+9. Impact FX: spark showers, dust plumes, embers, debris fields (10, 24, 25, 27, 29).
+10. Camera posture per shot: low/close/external/Dutch where the reference runs them
+    (8, 9, 15, 16, 32, 34, 41, 46, 51, 56).
